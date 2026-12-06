@@ -3,6 +3,7 @@ use serde::Deserialize;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::LazyLock;
+use zbus::OwnedVariant;
 
 const DEFAULT_COLOR_NAME: &str = "default";
 const DARK_COLOR_NAME: &str = "dark";
@@ -18,7 +19,72 @@ const DEFAULT_REDUCED_MOTION: &str = "default";
 const REDUCED_REDUCED_MOTION: &str = "reduced";
 const DEFAULT_BACKGROUND_PERMISSION: &str = "ask";
 
-#[derive(Deserialize, PartialEq, Eq, Debug)]
+const INTERFACE_KEYS: &[&str] = &[
+    "font-name",
+    "document-font-name",
+    "monospace-font-name",
+    "font-antialiasing",
+    "font-hinting",
+    "font-rgba-order",
+    "font-rendering",
+    "text-scaling-factor",
+    "icon-theme",
+    "cursor-theme",
+    "cursor-size",
+    "gtk-theme",
+    "gtk-enable-primary-paste",
+];
+
+#[derive(Deserialize, Default, PartialEq, Debug, Clone)]
+pub struct InterfaceConfig {
+    pub font_name: Option<String>,
+    pub document_font_name: Option<String>,
+    pub monospace_font_name: Option<String>,
+    pub font_antialiasing: Option<String>,
+    pub font_hinting: Option<String>,
+    pub font_rgba_order: Option<String>,
+    pub font_rendering: Option<String>,
+    pub text_scaling_factor: Option<f64>,
+    pub icon_theme: Option<String>,
+    pub cursor_theme: Option<String>,
+    pub cursor_size: Option<i32>,
+    pub gtk_theme: Option<String>,
+    pub gtk_enable_primary_paste: Option<bool>,
+}
+
+impl InterfaceConfig {
+    pub fn get(&self, key: &str) -> Option<OwnedVariant> {
+        let str_variant = |s: &Option<String>| {
+            s.as_ref()
+                .map(|v| OwnedVariant::try_from(zbus::Variant::from(v.as_str())).unwrap())
+        };
+        match key {
+            "font-name" => str_variant(&self.font_name),
+            "document-font-name" => str_variant(&self.document_font_name),
+            "monospace-font-name" => str_variant(&self.monospace_font_name),
+            "font-antialiasing" => str_variant(&self.font_antialiasing),
+            "font-hinting" => str_variant(&self.font_hinting),
+            "font-rgba-order" => str_variant(&self.font_rgba_order),
+            "font-rendering" => str_variant(&self.font_rendering),
+            "text-scaling-factor" => self.text_scaling_factor.map(OwnedVariant::from),
+            "icon-theme" => str_variant(&self.icon_theme),
+            "cursor-theme" => str_variant(&self.cursor_theme),
+            "cursor-size" => self.cursor_size.map(OwnedVariant::from),
+            "gtk-theme" => str_variant(&self.gtk_theme),
+            "gtk-enable-primary-paste" => self.gtk_enable_primary_paste.map(OwnedVariant::from),
+            _ => None,
+        }
+    }
+
+    pub fn entries(&self) -> Vec<(&'static str, OwnedVariant)> {
+        INTERFACE_KEYS
+            .iter()
+            .filter_map(|&k| self.get(k).map(|v| (k, v)))
+            .collect()
+    }
+}
+
+#[derive(Deserialize, PartialEq, Debug)]
 pub struct SettingsConfig {
     pub color_scheme: String,
     pub accent_color: String,
@@ -28,9 +94,10 @@ pub struct SettingsConfig {
     pub remote_permission_check: bool,
     pub background_permission_default: String,
     pub usb_permission_check: bool,
+    pub interface: InterfaceConfig,
 }
 
-#[derive(Deserialize, PartialEq, Eq, Debug)]
+#[derive(Deserialize, PartialEq, Debug)]
 struct SettingsConfigRead {
     pub color_scheme: Option<String>,
     pub accent_color: Option<String>,
@@ -42,6 +109,7 @@ struct SettingsConfigRead {
     pub remote_permission_check: Option<bool>,
     pub background_permission_default: Option<String>,
     pub usb_permission_check: Option<bool>,
+    pub interface: Option<InterfaceConfig>,
 }
 
 impl From<SettingsConfigRead> for SettingsConfig {
@@ -67,6 +135,7 @@ impl From<SettingsConfigRead> for SettingsConfig {
                 _ => DEFAULT_BACKGROUND_PERMISSION.to_string(),
             },
             usb_permission_check: value.usb_permission_check.unwrap_or(true),
+            interface: value.interface.unwrap_or_default(),
         }
     }
 }
@@ -124,6 +193,7 @@ impl Default for SettingsConfig {
             remote_permission_check: true,
             background_permission_default: DEFAULT_BACKGROUND_PERMISSION.to_string(),
             usb_permission_check: true,
+            interface: InterfaceConfig::default(),
         }
     }
 }
@@ -169,5 +239,73 @@ impl SettingsConfig {
             return Self::default();
         };
         file_config.into()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_without_interface_is_empty() {
+        let parsed: SettingsConfig = toml::from_str::<SettingsConfigRead>(
+            r#"
+            color_scheme = "dark"
+            "#,
+        )
+        .unwrap()
+        .into();
+
+        assert!(parsed.interface.entries().is_empty());
+        assert!(parsed.interface.get("font-name").is_none());
+    }
+
+    #[test]
+    fn parse_with_interface_preserves_dbus_types() {
+        let parsed: SettingsConfig = toml::from_str::<SettingsConfigRead>(
+            r#"
+            color_scheme = "dark"
+
+            [interface]
+            font_name = "Atkinson Hyperlegible Next 12"
+            document_font_name = "Lora 11"
+            monospace_font_name = "Cascadia Mono PL 11"
+            font_antialiasing = "grayscale"
+            font_hinting = "slight"
+            font_rgba_order = "rgb"
+            font_rendering = "automatic"
+            text_scaling_factor = 1.25
+            icon_theme = "oxygen"
+            cursor_theme = "shiina-mayuri-cursor"
+            cursor_size = 32
+            gtk_theme = "Adwaita"
+            gtk_enable_primary_paste = false
+            "#,
+        )
+        .unwrap()
+        .into();
+
+        assert_eq!(parsed.interface.entries().len(), 13);
+
+        let font = parsed.interface.get("font-name").unwrap();
+        assert_eq!(font.value_signature().to_string(), "s");
+        assert_eq!(
+            String::try_from(font).unwrap(),
+            "Atkinson Hyperlegible Next 12"
+        );
+
+        let scale = parsed.interface.get("text-scaling-factor").unwrap();
+        assert_eq!(scale.value_signature().to_string(), "d");
+        assert_eq!(f64::try_from(scale).unwrap(), 1.25);
+
+        let cursor_size = parsed.interface.get("cursor-size").unwrap();
+        assert_eq!(cursor_size.value_signature().to_string(), "i");
+        assert_eq!(i32::try_from(cursor_size).unwrap(), 32);
+
+        let primary_paste = parsed.interface.get("gtk-enable-primary-paste").unwrap();
+        assert_eq!(primary_paste.value_signature().to_string(), "b");
+        assert!(!bool::try_from(primary_paste).unwrap());
+
+        assert!(parsed.interface.get("unknown-key").is_none());
     }
 }

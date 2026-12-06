@@ -34,6 +34,21 @@ reduced_motion = "reduced" # enable reduced motion
 screenshot_permission_check = false # disable the permission check dialog
 remote_permission_check = true # if set as false, will always try to skip the dialog, if there is only one screen
 usb_permission_check = true # if set as false, will always try to skip the dialog
+
+[interface]
+font_name = "Sans 11"
+document_font_name = "Serif 11"
+monospace_font_name = "Monospace 11"
+font_antialiasing = "grayscale"
+font_hinting = "slight"
+font_rgba_order = "rgb"
+font_rendering = "automatic"
+text_scaling_factor = 1.0
+icon_theme = "Adwaita"
+cursor_theme = "Adwaita"
+cursor_size = 24
+gtk_theme = "Adwaita"
+gtk_enable_primary_paste = false
 ```
 
 ## How to set priority of portal backend:

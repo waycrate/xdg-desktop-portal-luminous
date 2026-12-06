@@ -7,7 +7,9 @@ use crate::remotedesktop::RemoteDesktopBackend;
 use crate::screencast::ScreenCastBackend;
 use crate::screenshot::ScreenShotBackend;
 use crate::settings::XDG_CONFIG_HOME_DIR;
-use crate::settings::{AccentColor, SETTING_CONFIG, SettingsBackend, SettingsConfig};
+use crate::settings::{
+    AccentColor, GNOME_INTERFACE, SETTING_CONFIG, SettingsBackend, SettingsConfig,
+};
 use crate::usb::UsbBackend;
 use futures::{
     SinkExt, StreamExt,
@@ -114,6 +116,15 @@ async fn update_settings<'a>(
         config.get_reduced_motion().into(),
     )
     .await;
+    for (key, value) in config.interface.entries() {
+        let _ = SettingsBackend::setting_changed(
+            signal_context,
+            GNOME_INTERFACE.to_string(),
+            key.to_string(),
+            value,
+        )
+        .await;
+    }
     let _ = dialog_sender
         .send(Message::ColorSchemeChanged(prefers_dark))
         .await;

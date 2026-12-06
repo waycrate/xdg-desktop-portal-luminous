@@ -16,6 +16,7 @@ const DEFAULT_REDUCED_MOTION: u32 = 0;
 const REDUCED_REDUCED_MOTION: u32 = 1;
 
 const APPEARANCE: &str = "org.freedesktop.appearance";
+pub(crate) const GNOME_INTERFACE: &str = "org.gnome.desktop.interface";
 const COLOR_SCHEME: &str = "color-scheme";
 const ACCENT_COLOR: &str = "accent-color";
 const CONTRAST: &str = "contrast";
@@ -49,6 +50,33 @@ impl AccentColor {
     }
 }
 
+fn glob_matches(pattern: &str, text: &str) -> bool {
+    let mut parts = pattern.split('*');
+    let Some(first) = parts.next() else {
+        return pattern == text;
+    };
+    let Some(mut rest) = text.strip_prefix(first) else {
+        return false;
+    };
+    let Some(last) = parts.next_back() else {
+        return rest.is_empty();
+    };
+    for part in parts {
+        let Some(pos) = rest.find(part) else {
+            return false;
+        };
+        rest = &rest[pos + part.len()..];
+    }
+    rest.ends_with(last)
+}
+
+fn namespace_matches(namespace: &str, patterns: &[&str]) -> bool {
+    patterns.is_empty()
+        || patterns
+            .iter()
+            .any(|&p| p.is_empty() || p == "*" || glob_matches(p, namespace))
+}
+
 #[derive(Debug)]
 pub struct SettingsBackend;
 
@@ -60,50 +88,56 @@ impl SettingsBackend {
     }
 
     async fn read(&self, namespace: String, key: String) -> fdo::Result<OwnedVariant> {
-        if namespace != APPEARANCE {
-            return Err(zbus::fdo::Error::Failed("No such namespace".to_string()));
-        }
         let config = SETTING_CONFIG.lock().await;
-        if key == COLOR_SCHEME {
-            return Ok(OwnedVariant::from(config.get_color_scheme()));
+        match namespace.as_str() {
+            APPEARANCE => match key.as_str() {
+                COLOR_SCHEME => Ok(OwnedVariant::from(config.get_color_scheme())),
+                ACCENT_COLOR => Ok(AccentColor::new(config.get_accent_color())
+                    .try_into()
+                    .unwrap()),
+                CONTRAST => Ok(OwnedVariant::from(config.get_contrast())),
+                REDUCED_MOTION => Ok(OwnedVariant::from(config.get_reduced_motion())),
+                _ => Err(zbus::fdo::Error::Failed("No such key".to_string())),
+            },
+            GNOME_INTERFACE => config
+                .interface
+                .get(&key)
+                .ok_or_else(|| zbus::fdo::Error::Failed("No such key".to_string())),
+            _ => Err(zbus::fdo::Error::Failed("No such namespace".to_string())),
         }
-        if key == ACCENT_COLOR {
-            return Ok(AccentColor::new(config.get_accent_color())
-                .try_into()
-                .unwrap());
-        }
-        if key == CONTRAST {
-            return Ok(OwnedVariant::from(config.get_contrast()));
-        }
-        if key == REDUCED_MOTION {
-            return Ok(OwnedVariant::from(config.get_reduced_motion()));
-        }
-        Err(zbus::fdo::Error::Failed("No such key".to_string()))
     }
 
     async fn read_all(
         &self,
         namespaces: Vec<&str>,
     ) -> fdo::Result<HashMap<String, HashMap<String, OwnedVariant>>> {
-        if !namespaces.contains(&APPEARANCE) {
-            return Err(zbus::fdo::Error::Failed("No such namespace".to_string()));
-        }
-        let mut output_setting = HashMap::<String, OwnedVariant>::new();
+        let mut output = HashMap::<String, HashMap<String, OwnedVariant>>::new();
         let config = SETTING_CONFIG.lock().await;
-        output_setting.insert(COLOR_SCHEME.to_string(), config.get_color_scheme().into());
-        output_setting.insert(
-            ACCENT_COLOR.to_string(),
-            OwnedVariant::try_from(AccentColor::new(config.get_accent_color())).unwrap(),
-        );
-        output_setting.insert(CONTRAST.to_string(), config.get_contrast().into());
-        output_setting.insert(
-            REDUCED_MOTION.to_string(),
-            config.get_reduced_motion().into(),
-        );
-        let output = HashMap::<String, HashMap<String, OwnedVariant>>::from_iter([(
-            APPEARANCE.to_string(),
-            output_setting,
-        )]);
+        if namespace_matches(APPEARANCE, &namespaces) {
+            let mut appearance = HashMap::<String, OwnedVariant>::new();
+            appearance.insert(COLOR_SCHEME.to_string(), config.get_color_scheme().into());
+            appearance.insert(
+                ACCENT_COLOR.to_string(),
+                OwnedVariant::try_from(AccentColor::new(config.get_accent_color())).unwrap(),
+            );
+            appearance.insert(CONTRAST.to_string(), config.get_contrast().into());
+            appearance.insert(
+                REDUCED_MOTION.to_string(),
+                config.get_reduced_motion().into(),
+            );
+            output.insert(APPEARANCE.to_string(), appearance);
+        }
+        if namespace_matches(GNOME_INTERFACE, &namespaces) {
+            let interface: HashMap<String, OwnedVariant> = config
+                .interface
+                .entries()
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
+            if !interface.is_empty() {
+                output.insert(GNOME_INTERFACE.to_string(), interface);
+            }
+        }
         Ok(output)
     }
 
@@ -115,4 +149,33 @@ impl SettingsBackend {
         value: OwnedVariant,
     ) -> zbus::Result<()>;
     // add code here
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_all_namespace_glob_matching() {
+        assert!(namespace_matches(APPEARANCE, &[]));
+        assert!(namespace_matches(GNOME_INTERFACE, &[]));
+
+        assert!(namespace_matches(APPEARANCE, &[""]));
+        assert!(namespace_matches(GNOME_INTERFACE, &["*"]));
+
+        assert!(namespace_matches(GNOME_INTERFACE, &["org.gnome.*"]));
+        assert!(!namespace_matches(APPEARANCE, &["org.gnome.*"]));
+
+        assert!(namespace_matches(
+            GNOME_INTERFACE,
+            &["org.gnome.desktop.interface"]
+        ));
+        assert!(namespace_matches(
+            APPEARANCE,
+            &["org.freedesktop.appearance"]
+        ));
+
+        assert!(!namespace_matches(APPEARANCE, &["org.kde.*"]));
+        assert!(!namespace_matches(GNOME_INTERFACE, &["org.kde.*"]));
+    }
 }
