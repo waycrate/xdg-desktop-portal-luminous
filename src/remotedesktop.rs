@@ -268,7 +268,9 @@ impl RemoteDesktopBackend {
     }
 }
 
-#[interface(name = "org.freedesktop.impl.portal.RemoteDesktop")]
+// One call at a time, in order: with a task per call, a press and its release sent back to back
+// could swap, leaving the button or key held
+#[interface(name = "org.freedesktop.impl.portal.RemoteDesktop", spawn = false)]
 impl RemoteDesktopBackend {
     #[zbus(property, name = "version")]
     fn version(&self) -> u32 {
