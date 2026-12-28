@@ -423,7 +423,9 @@ impl RemoteDesktopBackend {
             wl_output,
             output_name,
             ..
-        } = if let Some(RestoreData {
+        } = if !screen_share_enabled {
+            get_whole_layout_info(&connection)?
+        } else if let Some(RestoreData {
             vendor_name,
             version,
             data,
@@ -708,6 +710,37 @@ pub fn space_size(connection: &WayshotConnection) -> libwayshot::Size<i32> {
         width: space_width,
         height: space_height,
     }
+}
+
+/// The whole output layout, for sessions that only inject input. The virtual pointer maps absolute
+/// motion across the bounding box of all outputs, so the origin is 0,0 wherever that box starts.
+fn get_whole_layout_info(connection: &WayshotConnection) -> zbus::fdo::Result<RemoteInfo> {
+    let outputs = connection.get_all_outputs();
+    let first = outputs
+        .first()
+        .ok_or_else(|| zbus::Error::Failure("No outputs available".to_string()))?;
+
+    let (mut left, mut top) = (i32::MAX, i32::MAX);
+    let (mut right, mut bottom) = (i32::MIN, i32::MIN);
+    for output in outputs {
+        let libwayshot::region::Position { x, y } = output.logical_region.inner.position;
+        let libwayshot::region::Size { width, height } = output.logical_region.inner.size;
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x + width as i32);
+        bottom = bottom.max(y + height as i32);
+    }
+
+    Ok(RemoteInfo {
+        x: 0,
+        y: 0,
+        space_width: right - left,
+        space_height: bottom - top,
+        width: (right - left) as u32,
+        height: (bottom - top) as u32,
+        output_name: first.name.to_owned(),
+        wl_output: first.wl_output.clone(),
+    })
 }
 
 pub fn get_monitor_info_from_socket(
