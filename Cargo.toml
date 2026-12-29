@@ -7,7 +7,6 @@ version = "0.1.22"
 edition = "2024"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/waycrate/xdg-desktop-portal-luminous"
-keywords = ["wayland"]
 
 [package]
 name = "xdg-desktop-portal-luminous"
@@ -56,12 +55,6 @@ tracing-subscriber = { version = "0.3.23", features = [
 ] }
 tracing = "0.1.44"
 url = { version = "2.5", features = ["serde"] }
-image = { version = "=0.24", default-features = false, features = [
-	"jpeg",
-	"png",
-	"pnm",
-	"qoi",
-] }
 
 bitflags = "2.13.2"
 enumflags2 = "0.7.12"
