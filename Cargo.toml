@@ -24,23 +24,23 @@ stream_message = { path = "./stream_message", version = "0.1.20" }
 
 [dependencies]
 zbus = { version = "6.0", default-features = false, features = [
-	"tokio",
-	"url",
-	"proxy",
-	"service",
-	"object-manager",
-	"tracing"
+  "tokio",
+  "url",
+  "proxy",
+  "service",
+  "object-manager",
+  "tracing",
 ] }
 stream_message.workspace = true
 
 tokio = { version = "1.54.1", features = ["full"] }
 iced = { features = [
-	"tokio",
-	"debug",
-	"image",
-	"advanced",
-	"svg",
-	"markdown",
+  "tokio",
+  "debug",
+  "image",
+  "advanced",
+  "svg",
+  "markdown",
 ], version = "0.14.0" }
 iced_runtime = "0.14.0"
 iced_futures = "0.14.0"
@@ -48,10 +48,10 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 
 tracing-subscriber = { version = "0.3.23", features = [
-	"std",
-	"env-filter",
-	"fmt",
-	"local-time",
+  "std",
+  "env-filter",
+  "fmt",
+  "local-time",
 ] }
 tracing = "0.1.44"
 url = { version = "2.5", features = ["serde"] }
@@ -61,7 +61,7 @@ enumflags2 = "0.7.12"
 anyhow = "1.0.104"
 
 # pipewire
-pipewire = "0.10.1"
+pipewire = { version = "0.10.1", features = ["v0_3_44"] }
 
 libwayshot = { version = "0.10.0", features = ["screencast"] }
 
@@ -69,13 +69,13 @@ rustix = { version = "1.1.5", features = ["fs", "use-libc"] }
 
 # REMOTE
 wayland-protocols = { version = "0.32.13", default-features = false, features = [
-	"unstable",
-	"client",
-	"staging",
+  "unstable",
+  "client",
+  "staging",
 ] }
 
 wayland-protocols-wlr = { version = "0.3.12", default-features = false, features = [
-	"client",
+  "client",
 ] }
 wayland-client = { version = "0.31.15" }
 os_pipe = { version = "1.2", features = ["io_safety"] }

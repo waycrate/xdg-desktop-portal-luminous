@@ -64,20 +64,24 @@ pub struct SelectSourcesOptions {
 
 #[derive(Clone, Serialize, Deserialize, Type, Default, Debug)]
 /// A PipeWire stream.
-pub struct Stream(u32, StreamProperties);
+pub struct Stream(pub u32, pub StreamProperties);
 
 #[derive(Clone, Default, Type, Debug, Serialize, Deserialize)]
 /// The stream properties.
 #[zvariant(signature = "dict")]
-struct StreamProperties {
+pub struct StreamProperties {
     #[serde(with = "optional", skip_serializing_if = "Option::is_none", default)]
-    id: Option<String>,
+    pub id: Option<String>,
     #[serde(with = "optional", skip_serializing_if = "Option::is_none", default)]
-    position: Option<(i32, i32)>,
+    pub position: Option<(i32, i32)>,
     #[serde(with = "as_variant")]
-    size: (i32, i32),
+    pub size: (i32, i32),
     #[serde(with = "as_variant")]
-    source_type: SourceType,
+    pub source_type: SourceType,
+    #[serde(with = "as_variant")]
+    pub pipewire_serial: i64,
+    #[serde(with = "as_variant")]
+    pub mapping_id: String,
 }
 
 // TODO: this is copy from ashpd, but the dict is a little different from xdg_desktop_portal
@@ -95,6 +99,7 @@ struct StartReturnValue {
 pub struct CastSessionData {
     session_handle: String,
     cast_thread: ScreencastThread,
+    streams: Vec<Stream>,
 }
 pub static CAST_SESSIONS: LazyLock<Arc<Mutex<Vec<CastSessionData>>>> =
     LazyLock::new(|| Arc::new(Mutex::new(Vec::new())));
@@ -127,7 +132,7 @@ pub struct ScreenCastBackend {
 impl ScreenCastBackend {
     #[zbus(property, name = "version")]
     fn version(&self) -> u32 {
-        4
+        6
     }
 
     #[zbus(property)]
@@ -207,10 +212,7 @@ impl ScreenCastBackend {
             .find(|session| session.session_handle == session_handle.to_string())
         {
             return Ok(PortalResponse::Success(StartReturnValue {
-                streams: vec![Stream(
-                    session.cast_thread.node_id(),
-                    StreamProperties::default(),
-                )],
+                streams: session.streams.clone(),
                 ..Default::default()
             }));
         }
@@ -371,23 +373,26 @@ impl ScreenCastBackend {
             })?;
 
         let node_id = cast_thread.node_id();
-
+        let pipewire_serial = cast_thread.object_serial();
+        let streams = vec![Stream(
+            node_id,
+            StreamProperties {
+                source_type,
+                position,
+                size,
+                pipewire_serial,
+                ..Default::default()
+            },
+        )];
         append_cast_session(CastSessionData {
             session_handle: session_handle.to_string(),
             cast_thread,
+            streams: streams.clone(),
         })
         .await;
 
         Ok(PortalResponse::Success(StartReturnValue {
-            streams: vec![Stream(
-                node_id,
-                StreamProperties {
-                    source_type,
-                    position,
-                    size,
-                    ..Default::default()
-                },
-            )],
+            streams,
             ..Default::default()
         }))
     }

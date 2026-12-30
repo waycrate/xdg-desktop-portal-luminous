@@ -24,6 +24,7 @@ use crate::utils::HEADLESS_START;
 
 pub struct ScreencastThread {
     node_id: u32,
+    object_serial: i64,
     thread_stop_tx: pipewire::channel::Sender<()>,
 }
 
@@ -75,12 +76,18 @@ impl ScreencastThread {
                 Err(err) => tx.send(Err(err)).unwrap(),
             };
         });
+
+        let (node_id, object_serial) = rx.await??.await?;
         Ok(Self {
-            node_id: rx.await??.await??,
+            node_id,
+            object_serial,
             thread_stop_tx,
         })
     }
 
+    pub fn object_serial(&self) -> i64 {
+        self.object_serial
+    }
     pub fn node_id(&self) -> u32 {
         self.node_id
     }
@@ -277,7 +284,7 @@ type PipewireStreamResult = (
     pipewire::stream::StreamListener<StreamingData>,
     pipewire::stream::StreamRc,
     pipewire::context::ContextRc,
-    oneshot::Receiver<anyhow::Result<u32>>,
+    oneshot::Receiver<(u32, i64)>,
 );
 
 fn start_stream(
@@ -344,7 +351,12 @@ fn start_stream(
             match new {
                 StreamState::Paused => {
                     if let Some(node_id_tx) = node_id_tx.take() {
-                        node_id_tx.send(Ok(stream.node_id())).unwrap();
+                        let object_serial: i64 = stream
+                            .properties()
+                            .get(&pipewire::keys::TARGET_OBJECT)
+                            .and_then(|object| object.parse().ok())
+                            .unwrap_or(0);
+                        node_id_tx.send((stream.node_id(), object_serial)).unwrap();
                     }
                 }
                 StreamState::Error(e) => {

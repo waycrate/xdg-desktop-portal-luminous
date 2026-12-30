@@ -36,9 +36,9 @@ use crate::utils::get_selection_from_socket;
 
 use crate::eis_server::{EIS_SERVER, EisRegion, EisServerMsg};
 
-use crate::utils::{InputEvent, InputRequest};
-
+use crate::screencast::{Stream, StreamProperties};
 use crate::settings::SETTING_CONFIG;
+use crate::utils::{InputEvent, InputRequest};
 
 use futures::{
     SinkExt, StreamExt,
@@ -51,24 +51,6 @@ use futures::{
 struct SessionCreateResult {
     #[serde(with = "as_variant")]
     handle_token: String,
-}
-
-#[derive(Clone, Serialize, Deserialize, Type, Default, Debug)]
-/// A PipeWire stream.
-pub struct Stream(u32, StreamProperties);
-
-#[derive(Clone, Default, Type, Debug, Serialize, Deserialize)]
-/// The stream properties.
-#[zvariant(signature = "dict")]
-struct StreamProperties {
-    #[serde(with = "optional", skip_serializing_if = "Option::is_none", default)]
-    id: Option<String>,
-    #[serde(with = "optional", skip_serializing_if = "Option::is_none", default)]
-    position: Option<(i32, i32)>,
-    #[serde(with = "as_variant")]
-    size: (i32, i32),
-    #[serde(with = "as_variant")]
-    source_type: SourceType,
 }
 
 // TODO: this is copy from ashpd, but the dict is a little different from xdg_desktop_portal
@@ -491,12 +473,14 @@ impl RemoteDesktopBackend {
 
             let node_id = cast_thread_target.node_id();
 
+            let pipewire_serial = cast_thread_target.object_serial();
             // we only support x, y from (0, 0) when using screen_share_enabled
             streams.push(Stream(
                 node_id,
                 StreamProperties {
                     size: (width as i32, height as i32),
                     source_type: SourceType::Monitor,
+                    pipewire_serial,
                     ..Default::default()
                 },
             ));
