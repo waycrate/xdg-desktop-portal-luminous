@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.23] - 2026-12-30
+
+### Fix
+
+- RemoteDesktop: handle calls in order so press and release can't swap (#263) by @nab-os
+
+### Changed
+- update screencast to v6
+- use create_virtual_pointer_with_output when capture the single output and for something like kdeconnect, always give it the full workspace by @SREsAreHumanToo
+- remove slurp runtime dep by @MuntasirSZN
+
+
+[0.1.23]: https://github.com/waycrate/xdg-desktop-portal-luminous/compare/v0.1.23-v0.1.22
+
+
 ## [0.1.22] - 2026-11-08
 
 ### Fixed

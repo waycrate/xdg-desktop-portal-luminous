@@ -2747,7 +2747,7 @@ checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
 
 [[package]]
 name = "lumious_headless_helper"
-version = "0.1.22"
+version = "0.1.23"
 dependencies = [
  "dialoguer",
  "signal-hook",
@@ -4799,7 +4799,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "stream_message"
-version = "0.1.22"
+version = "0.1.23"
 dependencies = [
  "serde",
  "serde_json",
@@ -6363,7 +6363,7 @@ checksum = "163b33ed8786455e2fa5d72f554057ce3f3182425434f756cd39c99839d88e23"
 
 [[package]]
 name = "xdg-desktop-portal-luminous"
-version = "0.1.22"
+version = "0.1.23"
 dependencies = [
  "anyhow",
  "bitflags 2.13.2",
