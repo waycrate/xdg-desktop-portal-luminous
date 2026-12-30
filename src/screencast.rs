@@ -286,7 +286,7 @@ impl ScreenCastBackend {
             let monitors: Vec<String> = outputs.iter().map(|output| output.name.clone()).collect();
             let index = get_selection_from_socket(monitors)?;
             let position = outputs[index as usize].logical_position();
-            let size = outputs[index as usize].logical_size();
+            let size = outputs[index as usize].physical_size();
             (
                 CastTarget::Screen(outputs[index as usize].wl_output.clone()),
                 SourceType::Monitor,

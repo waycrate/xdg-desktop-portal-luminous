@@ -27,8 +27,6 @@ pub struct RemoteControl {
 impl RemoteControl {
     pub fn init(
         conn: WlConnection,
-        x: u32,
-        y: u32,
         space_width: u32,
         space_height: u32,
         output: impl Into<Option<WlOutput>>,
@@ -36,15 +34,7 @@ impl RemoteControl {
         let (sender, receiver) = channel::channel();
         let output = output.into();
         std::thread::spawn(move || {
-            let _ = remote_loop(
-                conn,
-                receiver,
-                output.as_ref(),
-                x,
-                y,
-                space_width,
-                space_height,
-            );
+            let _ = remote_loop(conn, receiver, output.as_ref(), space_width, space_height);
         });
         Self { sender }
     }
@@ -58,10 +48,8 @@ pub fn remote_loop(
     conn: WlConnection,
     receiver: Channel<InputRequest>,
     wl_output: Option<&WlOutput>,
-    x: u32,
-    y: u32,
-    output_width: u32,
-    output_height: u32,
+    space_width: u32,
+    space_height: u32,
 ) -> Result<(), KeyPointerError> {
     // Retrieve the WlDisplay Wayland object from the connection. This object is
     // the starting point of any Wayland program, from which all other objects will
@@ -99,10 +87,8 @@ pub fn remote_loop(
         xkb_context,
         xkb_keymap,
         xkb_state,
-        x,
-        y,
-        output_width,
-        output_height,
+        space_width,
+        space_height,
     );
     let _ = event_queue.roundtrip(&mut data);
     keyboard.release();

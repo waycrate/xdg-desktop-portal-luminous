@@ -8,7 +8,7 @@ use crate::{
     backend::{get_wlconnection, get_zbus_connection},
     remotedesktop::{
         LuminousData, RESTORE_DATA_VERSION, RemoteInfo, RestoreData, VENDOR_NAME,
-        get_monitor_info_from_socket, space_size,
+        get_remote_info_from_socket, space_size,
     },
     request::RequestInterface,
     session::{DeviceType, Session, SessionType, append_session},
@@ -422,7 +422,7 @@ impl InputCapture {
             x,
             y,
             ..
-        } = get_monitor_info_from_socket(&connection)?;
+        } = get_remote_info_from_socket(&connection)?;
         let capabilities = options.capabilities & self.capabilities();
         tracing::info!(
             "Start session: path :{}, appid: {}",
@@ -541,10 +541,10 @@ impl InputCapture {
                 space_width,
                 space_height,
                 output_name: display.name.to_owned(),
-                wl_output: display.wl_output.clone(),
+                wl_output: Some(display.wl_output.clone()),
             }
         } else {
-            get_monitor_info_from_socket(&connection)?
+            get_remote_info_from_socket(&connection)?
         };
         self.region = EisRegion {
             x: x as u32,
