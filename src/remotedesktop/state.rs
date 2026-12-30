@@ -27,8 +27,6 @@ pub struct AppData {
     pub(crate) xkb_context: Context,
     pub(crate) xkb_keymap: Keymap,
     pub(crate) xkb_state: State,
-    x: u32,
-    y: u32,
     space_width: u32,
     space_height: u32,
     pointer_axis_horizontal_active: bool,
@@ -39,15 +37,12 @@ pub struct AppData {
 }
 
 impl AppData {
-    #[allow(clippy::too_many_arguments)]
     pub fn new(
         virtual_keyboard: ZwpVirtualKeyboardV1,
         virtual_pointer: ZwlrVirtualPointerV1,
         xkb_context: Context,
         xkb_keymap: Keymap,
         xkb_state: State,
-        x: u32,
-        y: u32,
         space_width: u32,
         space_height: u32,
     ) -> Self {
@@ -58,8 +53,6 @@ impl AppData {
             xkb_context,
             xkb_keymap,
             xkb_state,
-            x,
-            y,
             space_width,
             space_height,
             pointer_axis_horizontal_active: false,
@@ -91,8 +84,6 @@ impl Drop for AppData {
 
 #[derive(Error, Debug)]
 pub enum KeyPointerError {
-    #[error("Connection create Error")]
-    InitFailedConnection(String),
     #[error("Error during queue")]
     FailedDuringQueue(#[from] DispatchError),
     #[error("GlobalError")]
@@ -156,8 +147,8 @@ impl AppData {
 
     pub fn notify_pointer_motion_absolute(&self, x: f64, y: f64) {
         let time = self.duration_u32();
-        let x = x.round() as u32 + self.x;
-        let y = y.round() as u32 + self.y;
+        let x = x.round() as u32;
+        let y = y.round() as u32;
         self.virtual_pointer
             .motion_absolute(time, x, y, self.space_width, self.space_height);
         self.virtual_pointer.frame();
@@ -290,8 +281,8 @@ impl AppData {
 
     pub fn notify_touch_down(&mut self, slot: u32, x: f64, y: f64) {
         let time = self.duration_u32();
-        let x = x as u32 + self.x;
-        let y = y as u32 + self.y;
+        let x = x as u32;
+        let y = y as u32;
         let button = if slot == PAD_RIGHT {
             BTN_RIGHT
         } else {

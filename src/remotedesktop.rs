@@ -416,18 +416,19 @@ impl RemoteDesktopBackend {
         let connection =
             libwayshot::WayshotConnection::from_connection(get_wlconnection()).unwrap();
         let RemoteInfo {
+            wl_output,
+            width,
+            height,
+            output_name,
             space_width,
             space_height,
-            x,
-            y,
-            wl_output,
-            output_name,
             ..
-        } = if let Some(RestoreData {
-            vendor_name,
-            version,
-            data,
-        }) = current_session.restore_data.clone()
+        } = if screen_share_enabled
+            && let Some(RestoreData {
+                vendor_name,
+                version,
+                data,
+            }) = current_session.restore_data.clone()
             && current_session.persist_mode.is_persist()
             && vendor_name == VENDOR_NAME
             && version == RESTORE_DATA_VERSION
@@ -441,10 +442,10 @@ impl RemoteDesktopBackend {
                 height: space_height,
             } = space_size(&connection);
 
-            let libwayshot::region::Position { x, y } = display.logical_region.inner.position;
+            let libwayshot::region::Position { x, y } = display.logical_position();
             // EIS / virtual-pointer coords are compositor-logical (fractional scale).
             // Match input_capture, which already uses logical_region.
-            let libwayshot::region::Size { width, height } = display.logical_region.inner.size;
+            let libwayshot::region::Size { width, height } = display.logical_size();
             RemoteInfo {
                 x,
                 y,
@@ -453,15 +454,33 @@ impl RemoteDesktopBackend {
                 width,
                 height,
                 output_name: display.name.to_owned(),
-                wl_output: display.wl_output.clone(),
+                wl_output: Some(display.wl_output.clone()),
+            }
+        // NOTE: by SREsAreHumanToo We would better ignore the restore_data for none_screen_share
+        // request
+        } else if !screen_share_enabled {
+            let libwayshot::Size {
+                width: space_width,
+                height: space_height,
+            } = space_size(&connection);
+            RemoteInfo {
+                x: 0,
+                y: 0,
+                space_width,
+                space_height,
+                width: 0,
+                height: 0,
+                output_name: "".to_owned(),
+                wl_output: None,
             }
         } else {
-            get_monitor_info_from_socket(&connection)?
+            get_remote_info_from_socket(&connection)?
         };
+        let remote_control;
         if screen_share_enabled {
             let show_cursor = current_session.cursor_mode.show_cursor();
 
-            let output = wl_output;
+            let output = wl_output.clone().unwrap();
 
             let cast_thread_target =
                 ScreencastThread::start_cast(show_cursor, CastTarget::Screen(output), connection)
@@ -471,24 +490,39 @@ impl RemoteDesktopBackend {
                     })?;
 
             let node_id = cast_thread_target.node_id();
+
+            // we only support x, y from (0, 0) when using screen_share_enabled
             streams.push(Stream(
                 node_id,
                 StreamProperties {
-                    size: (space_width, space_height),
+                    size: (width as i32, height as i32),
                     source_type: SourceType::Monitor,
                     ..Default::default()
                 },
             ));
             cast_thread = Some(cast_thread_target);
+            remote_control = RemoteControl::init(get_wlconnection(), width, height, wl_output);
+            self.region = EisRegion {
+                x: 0,
+                y: 0,
+                width,
+                height,
+            };
+        } else {
+            remote_control = RemoteControl::init(
+                get_wlconnection(),
+                space_width as u32,
+                space_height as u32,
+                wl_output,
+            );
+            self.region = EisRegion {
+                x: 0,
+                y: 0,
+                width: space_width as u32,
+                height: space_height as u32,
+            };
         }
-        let remote_control =
-            RemoteControl::init(x as u32, y as u32, space_width as u32, space_height as u32);
-        self.region = EisRegion {
-            x: x as u32,
-            y: y as u32,
-            width: space_width as u32,
-            height: space_height as u32,
-        };
+
         let restore_data = current_session.persist_mode.is_persist().then(|| {
             RestoreData::new(LuminousData {
                 display: output_name,
@@ -688,29 +722,30 @@ pub struct RemoteInfo {
     pub width: u32,
     pub height: u32,
     pub output_name: String,
-    pub wl_output: wl_output::WlOutput,
+    pub wl_output: Option<wl_output::WlOutput>,
 }
 
 pub fn space_size(connection: &WayshotConnection) -> libwayshot::Size<i32> {
-    let mut space_width = 0;
-    let mut space_height = 0;
-
     let outputs = connection.get_all_outputs();
+
+    let (mut left, mut top) = (i32::MAX, i32::MAX);
+    let (mut right, mut bottom) = (i32::MIN, i32::MIN);
     for output in outputs {
-        let libwayshot::region::Position { x, y } = output.logical_region.inner.position;
-        // Match input_capture: logical size so absolute pointer coords match the compositor.
-        let libwayshot::region::Size { width, height } = output.logical_region.inner.size;
-        space_width = space_width.max(width as i32 + x);
-        space_height = space_height.max(height as i32 + y)
+        let libwayshot::region::Position { x, y } = output.logical_position();
+        let libwayshot::region::Size { width, height } = output.logical_size();
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x + width as i32);
+        bottom = bottom.max(y + height as i32);
     }
 
     libwayshot::Size {
-        width: space_width,
-        height: space_height,
+        width: right - left,
+        height: top - bottom,
     }
 }
 
-pub fn get_monitor_info_from_socket(
+pub fn get_remote_info_from_socket(
     connection: &WayshotConnection,
 ) -> zbus::fdo::Result<RemoteInfo> {
     let libwayshot::Size {
@@ -721,8 +756,8 @@ pub fn get_monitor_info_from_socket(
     if outputs.len() == 1 {
         let output = &outputs[0];
 
-        let libwayshot::region::Position { x, y } = output.logical_region.inner.position;
-        let libwayshot::region::Size { width, height } = output.logical_region.inner.size;
+        let libwayshot::region::Position { x, y } = output.logical_position();
+        let libwayshot::region::Size { width, height } = output.logical_size();
         return Ok(RemoteInfo {
             x,
             y,
@@ -731,15 +766,15 @@ pub fn get_monitor_info_from_socket(
             width,
             height,
             output_name: output.name.to_owned(),
-            wl_output: output.wl_output.clone(),
+            wl_output: Some(output.wl_output.clone()),
         });
     }
     if SERVER_SOCK.exists() {
         let monitors: Vec<String> = outputs.iter().map(|output| output.name.clone()).collect();
         let index = get_selection_from_socket(monitors)?;
         let output = &outputs[index as usize];
-        let libwayshot::region::Position { x, y } = output.logical_region.inner.position;
-        let libwayshot::region::Size { width, height } = output.logical_region.inner.size;
+        let libwayshot::region::Position { x, y } = output.logical_position();
+        let libwayshot::region::Size { width, height } = output.logical_size();
         Ok(RemoteInfo {
             x,
             y,
@@ -748,7 +783,7 @@ pub fn get_monitor_info_from_socket(
             space_width,
             space_height,
             output_name: output.name.to_owned(),
-            wl_output: output.wl_output.clone(),
+            wl_output: Some(output.wl_output.clone()),
         })
     } else {
         let info = match WaySip::new()
@@ -773,7 +808,7 @@ pub fn get_monitor_info_from_socket(
             space_width,
             space_height,
             output_name: screen_info.name.to_owned(),
-            wl_output: screen_info.wl_output,
+            wl_output: Some(screen_info.wl_output),
         })
     }
 }

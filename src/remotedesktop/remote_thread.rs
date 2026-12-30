@@ -1,13 +1,13 @@
-use wayland_client::Connection;
-use wayland_client::globals::registry_queue_init;
-use wayland_client::protocol::wl_keyboard;
-use wayland_client::protocol::wl_seat::WlSeat;
-use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
-use wayland_protocols_wlr::virtual_pointer::v1::client::zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
-
 use super::state::AppData;
 use super::state::KeyPointerError;
 use crate::utils::{get_keymap_as_file, init_xkb_objects};
+use wayland_client::Connection as WlConnection;
+use wayland_client::globals::registry_queue_init;
+use wayland_client::protocol::wl_keyboard;
+use wayland_client::protocol::wl_output::WlOutput;
+use wayland_client::protocol::wl_seat::WlSeat;
+use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
+use wayland_protocols_wlr::virtual_pointer::v1::client::zwlr_virtual_pointer_manager_v1::ZwlrVirtualPointerManagerV1;
 
 use std::os::fd::AsFd;
 
@@ -25,10 +25,16 @@ pub struct RemoteControl {
 }
 
 impl RemoteControl {
-    pub fn init(x: u32, y: u32, space_width: u32, space_height: u32) -> Self {
+    pub fn init(
+        conn: WlConnection,
+        space_width: u32,
+        space_height: u32,
+        output: impl Into<Option<WlOutput>>,
+    ) -> Self {
         let (sender, receiver) = channel::channel();
+        let output = output.into();
         std::thread::spawn(move || {
-            let _ = remote_loop(receiver, x, y, space_width, space_height);
+            let _ = remote_loop(conn, receiver, output.as_ref(), space_width, space_height);
         });
         Self { sender }
     }
@@ -39,18 +45,12 @@ impl RemoteControl {
 }
 
 pub fn remote_loop(
+    conn: WlConnection,
     receiver: Channel<InputRequest>,
-    x: u32,
-    y: u32,
-    output_width: u32,
-    output_height: u32,
+    wl_output: Option<&WlOutput>,
+    space_width: u32,
+    space_height: u32,
 ) -> Result<(), KeyPointerError> {
-    // Create a Wayland connection by connecting to the server through the
-    // environment-provided configuration.
-    let conn = Connection::connect_to_env().map_err(|_| {
-        KeyPointerError::InitFailedConnection("Cannot create connection".to_string())
-    })?;
-
     // Retrieve the WlDisplay Wayland object from the connection. This object is
     // the starting point of any Wayland program, from which all other objects will
     // be created.
@@ -70,7 +70,8 @@ pub fn remote_loop(
 
     let virtual_pointer_manager =
         globals.bind::<ZwlrVirtualPointerManagerV1, _, _>(&qh, 1..=2, ())?;
-    let pointer = virtual_pointer_manager.create_virtual_pointer(Some(&seat), &qh, ());
+    let pointer =
+        virtual_pointer_manager.create_virtual_pointer_with_output(Some(&seat), wl_output, &qh, ());
     // Create an event queue for our event processing
     // An get its handle to associated new objects to it
 
@@ -86,10 +87,8 @@ pub fn remote_loop(
         xkb_context,
         xkb_keymap,
         xkb_state,
-        x,
-        y,
-        output_width,
-        output_height,
+        space_width,
+        space_height,
     );
     let _ = event_queue.roundtrip(&mut data);
     keyboard.release();
