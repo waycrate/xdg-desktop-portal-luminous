@@ -725,7 +725,7 @@ pub fn space_size(connection: &WayshotConnection) -> libwayshot::Size<i32> {
 
     libwayshot::Size {
         width: right - left,
-        height: top - bottom,
+        height: bottom - top,
     }
 }
 
