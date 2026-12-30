@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.1.24] - 2026-12-31
+
+### Hot fix
+
+- RemoteDesktop: space_size is calculated with a wrong way, it should be `bottom - top`, corrected in #268
+
+[0.1.24]: https://github.com/waycrate/xdg-desktop-portal-luminous/compare/v0.1.24-v0.1.23
+
 ## [0.1.23] - 2026-12-30
 
 ### Fix
