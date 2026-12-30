@@ -103,7 +103,6 @@ pub fn remote_loop(
         y,
         output_width,
         output_height,
-        wl_output.cloned(),
     );
     let _ = event_queue.roundtrip(&mut data);
     keyboard.release();

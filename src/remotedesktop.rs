@@ -679,8 +679,8 @@ impl RemoteDesktopBackend {
     }
 }
 
-#[derive(Debug, Clone)]
 #[allow(unused)]
+#[derive(Debug, Clone)]
 pub struct RemoteInfo {
     pub x: i32,
     pub y: i32,
@@ -693,21 +693,22 @@ pub struct RemoteInfo {
 }
 
 pub fn space_size(connection: &WayshotConnection) -> libwayshot::Size<i32> {
-    let mut space_width = 0;
-    let mut space_height = 0;
-
     let outputs = connection.get_all_outputs();
+
+    let (mut left, mut top) = (i32::MAX, i32::MAX);
+    let (mut right, mut bottom) = (i32::MIN, i32::MIN);
     for output in outputs {
         let libwayshot::region::Position { x, y } = output.logical_region.inner.position;
-        // Match input_capture: logical size so absolute pointer coords match the compositor.
         let libwayshot::region::Size { width, height } = output.logical_region.inner.size;
-        space_width = space_width.max(width as i32 + x);
-        space_height = space_height.max(height as i32 + y)
+        left = left.min(x);
+        top = top.min(y);
+        right = right.max(x + width as i32);
+        bottom = bottom.max(y + height as i32);
     }
 
     libwayshot::Size {
-        width: space_width,
-        height: space_height,
+        width: right - left,
+        height: top - bottom,
     }
 }
 
