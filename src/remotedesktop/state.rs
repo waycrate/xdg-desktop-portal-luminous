@@ -1,5 +1,6 @@
 use std::time::Instant;
 
+use wayland_client::protocol::wl_output::WlOutput;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 
 use wayland_client::{
@@ -36,6 +37,8 @@ pub struct AppData {
     time: Instant,
     // If already is in the pressed status, we need to release first
     pressed_buttons: Vec<i32>,
+    #[allow(unused)]
+    wl_output: Option<WlOutput>
 }
 
 impl AppData {
@@ -50,6 +53,7 @@ impl AppData {
         y: u32,
         space_width: u32,
         space_height: u32,
+        wl_output: Option<WlOutput>,
     ) -> Self {
         Self {
             virtual_keyboard,
@@ -66,6 +70,7 @@ impl AppData {
             pointer_axis_vertical_active: false,
             time: Instant::now(),
             pressed_buttons: vec![],
+            wl_output
         }
     }
 
@@ -91,8 +96,6 @@ impl Drop for AppData {
 
 #[derive(Error, Debug)]
 pub enum KeyPointerError {
-    #[error("Connection create Error")]
-    InitFailedConnection(String),
     #[error("Error during queue")]
     FailedDuringQueue(#[from] DispatchError),
     #[error("GlobalError")]

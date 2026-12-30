@@ -416,11 +416,9 @@ impl RemoteDesktopBackend {
         let connection =
             libwayshot::WayshotConnection::from_connection(get_wlconnection()).unwrap();
         let RemoteInfo {
-            space_width,
-            space_height,
-            x,
-            y,
             wl_output,
+            width,
+            height,
             output_name,
             ..
         } = if let Some(RestoreData {
@@ -461,7 +459,7 @@ impl RemoteDesktopBackend {
         if screen_share_enabled {
             let show_cursor = current_session.cursor_mode.show_cursor();
 
-            let output = wl_output;
+            let output = wl_output.clone();
 
             let cast_thread_target =
                 ScreencastThread::start_cast(show_cursor, CastTarget::Screen(output), connection)
@@ -471,10 +469,12 @@ impl RemoteDesktopBackend {
                     })?;
 
             let node_id = cast_thread_target.node_id();
+
+            // we only support x, y from (0, 0) when using screen_share_enabled
             streams.push(Stream(
                 node_id,
                 StreamProperties {
-                    size: (space_width, space_height),
+                    size: (width as i32, height as i32),
                     source_type: SourceType::Monitor,
                     ..Default::default()
                 },
@@ -482,12 +482,12 @@ impl RemoteDesktopBackend {
             cast_thread = Some(cast_thread_target);
         }
         let remote_control =
-            RemoteControl::init(x as u32, y as u32, space_width as u32, space_height as u32);
+            RemoteControl::init(get_wlconnection(), 0, 0, width, height, wl_output);
         self.region = EisRegion {
-            x: x as u32,
-            y: y as u32,
-            width: space_width as u32,
-            height: space_height as u32,
+            x: 0,
+            y: 0,
+            width,
+            height,
         };
         let restore_data = current_session.persist_mode.is_persist().then(|| {
             RestoreData::new(LuminousData {
@@ -680,6 +680,7 @@ impl RemoteDesktopBackend {
 }
 
 #[derive(Debug, Clone)]
+#[allow(unused)]
 pub struct RemoteInfo {
     pub x: i32,
     pub y: i32,
@@ -723,6 +724,7 @@ pub fn get_monitor_info_from_socket(
 
         let libwayshot::region::Position { x, y } = output.logical_region.inner.position;
         let libwayshot::region::Size { width, height } = output.logical_region.inner.size;
+        print!("width  = {width}, height = {height}");
         return Ok(RemoteInfo {
             x,
             y,

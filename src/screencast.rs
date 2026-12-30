@@ -282,15 +282,18 @@ impl ScreenCastBackend {
         }
         let outputs = connection.get_all_outputs();
 
-        let (target, source_type) = if SERVER_SOCK.exists() {
+        let (target, source_type, position, size) = if SERVER_SOCK.exists() {
             let monitors: Vec<String> = outputs.iter().map(|output| output.name.clone()).collect();
             let index = get_selection_from_socket(monitors)?;
+            let position = outputs[index as usize].logical_position();
+            let size = outputs[index as usize].logical_size();
             (
                 CastTarget::Screen(outputs[index as usize].wl_output.clone()),
                 SourceType::Monitor,
+                Some((position.x, position.y)),
+                (size.width as i32, size.height as i32),
             )
         } else {
-            // NOTE: seems that when we shot the screen first time, it will influence the status later
             let outputs_iced: Vec<WlOutputInfo> = std::thread::scope(|scope| {
                 let tasks: Vec<(OutputInfo, ScopedJoinHandle<Option<image::Handle>>)> = outputs
                     .iter()
@@ -339,13 +342,21 @@ impl ScreenCastBackend {
                 return Ok(PortalResponse::Cancelled);
             };
             match select {
-                CopySelect::Screen { index, .. } => (
-                    CastTarget::Screen(outputs[index].wl_output.clone()),
-                    SourceType::Monitor,
-                ),
+                CopySelect::Screen { index, .. } => {
+                    let position = outputs[index].logical_position();
+                    let size = outputs[index].logical_size();
+                    (
+                        CastTarget::Screen(outputs[index].wl_output.clone()),
+                        SourceType::Monitor,
+                        Some((position.x, position.y)),
+                        (size.width as i32, size.height as i32),
+                    )
+                }
                 CopySelect::Window { index, .. } => (
                     CastTarget::TopLevel(top_levels[index].handle.clone()),
                     SourceType::Window,
+                    None,
+                    (0, 0),
                 ),
                 _ => {
                     return Ok(PortalResponse::Cancelled);
@@ -372,6 +383,8 @@ impl ScreenCastBackend {
                 node_id,
                 StreamProperties {
                     source_type,
+                    position,
+                    size,
                     ..Default::default()
                 },
             )],
